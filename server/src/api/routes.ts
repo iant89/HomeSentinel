@@ -43,6 +43,10 @@ export function registerRoutes(app: FastifyInstance, s: AppServices) {
     const candidates = [
       path.resolve(process.cwd(), '../agent-rs/dist/HomeSentinel-Agent-Setup.exe'),
       path.resolve(process.cwd(), 'agent-rs/dist/HomeSentinel-Agent-Setup.exe'),
+      path.resolve(process.cwd(), '../agent-rs/dist/HomeSentinel-Agent-Setup.zip'),
+      path.resolve(process.cwd(), 'agent-rs/dist/HomeSentinel-Agent-Setup.zip'),
+      path.resolve(process.cwd(), '../agent-rs/target/x86_64-pc-windows-msvc/release/homesentinel-installer.exe'),
+      path.resolve(process.cwd(), '../agent-rs/target/x86_64-pc-windows-gnu/release/homesentinel-installer.exe'),
       path.resolve(process.cwd(), '../agent-rs/target/x86_64-pc-windows-msvc/release/homesentinel-service.exe'),
       path.resolve(process.cwd(), '../agent-rs/target/x86_64-pc-windows-gnu/release/homesentinel-service.exe'),
     ];
