@@ -1,0 +1,11 @@
+[package]
+name = "homesentinel-screen"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+homesentinel-common = { path = "../homesentinel-common" }
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+windows.workspace = true

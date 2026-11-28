@@ -1,0 +1,1 @@
+{"root":["./src/App.tsx","./src/main.tsx","./src/pages/ActivityPage.tsx","./src/pages/ChildrenPage.tsx","./src/pages/DashboardPage.tsx","./src/pages/DevicesPage.tsx","./src/pages/LocksPage.tsx","./src/pages/LoginPage.tsx","./src/pages/SchedulesPage.tsx","./src/pages/ScreensPage.tsx","./src/services/api.ts"],"version":"5.9.3"}
