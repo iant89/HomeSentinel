@@ -38,7 +38,48 @@ export function registerRoutes(app: FastifyInstance, s: AppServices) {
     connectedAgents: s.ws.getConnectedAgentCount(),
   }));
 
-  // Agent Installer download
+  // Agent Installer & Auto-Updater endpoints
+  const AGENT_FILES = [
+    'homesentinel-service.exe',
+    'homesentinel-session.exe',
+    'homesentinel-lockscreen.exe',
+    'homesentinel-screen.exe',
+  ];
+
+  function resolveAgentFile(filename: string): string | null {
+    const safeName = path.basename(filename);
+    const candidates = [
+      path.resolve(process.cwd(), `../agent-rs/dist/staging/${safeName}`),
+      path.resolve(process.cwd(), `agent-rs/dist/staging/${safeName}`),
+      path.resolve(process.cwd(), `../agent-rs/target/x86_64-pc-windows-msvc/release/${safeName}`),
+      path.resolve(process.cwd(), `../agent-rs/target/x86_64-pc-windows-gnu/release/${safeName}`),
+    ];
+    return candidates.find((p) => fs.existsSync(p)) ?? null;
+  }
+
+  app.get('/api/agent/manifest', async () => ({
+    version: process.env.AGENT_VERSION || '1.0.0',
+    files: AGENT_FILES.map((name) => ({
+      name,
+      url: `/api/agent/files/${name}`,
+      available: resolveAgentFile(name) !== null,
+    })),
+  }));
+
+  app.get('/api/agent/files/:filename', async (request, reply) => {
+    const { filename } = request.params as { filename: string };
+    if (!AGENT_FILES.includes(filename)) {
+      return reply.status(404).send({ error: 'Unknown agent file' });
+    }
+    const found = resolveAgentFile(filename);
+    if (!found) {
+      return reply.status(404).send({ error: `${filename} has not been compiled yet.` });
+    }
+    reply.header('Content-Disposition', `attachment; filename="${filename}"`);
+    reply.type('application/octet-stream');
+    return reply.send(fs.createReadStream(found));
+  });
+
   app.get('/api/agent/installer', async (_request, reply) => {
     const candidates = [
       path.resolve(process.cwd(), '../agent-rs/dist/HomeSentinel-Agent-Setup.exe'),
