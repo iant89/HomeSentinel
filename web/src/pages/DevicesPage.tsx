@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Monitor, Plus, Lock, Unlock, Key, RotateCw, Power, Trash2 } from 'lucide-react';
+import { Monitor, Plus, Lock, Unlock, Key, RotateCw, Power, Trash2, Usb } from 'lucide-react';
 import { apiFetch } from '../services/api';
 
 interface Device {
@@ -21,6 +21,7 @@ export function DevicesPage() {
   const [selected, setSelected] = useState<Device | null>(null);
   const [enrollCode, setEnrollCode] = useState<{ code: string; expiresAt: string } | null>(null);
   const [unlockCode, setUnlockCode] = useState<string | null>(null);
+  const [killFileNote, setKillFileNote] = useState<string | null>(null);
 
   async function load() {
     const list = await apiFetch<Device[]>('/api/devices');
@@ -65,6 +66,28 @@ export function DevicesPage() {
       body: JSON.stringify({}),
     });
     setUnlockCode(res.code);
+  }
+
+  async function handleKillFile(id: string) {
+    const ok = window.confirm(
+      'Create a USB kill file for this device?\n\n' +
+        'If the USB drive with this file is plugged into the device, HomeSentinel will stop all of its processes and disable its service on that device. Only the server can re-enable it.',
+    );
+    if (!ok) return;
+
+    const res = await apiFetch<{ fileName: string; content: string; expiresAt: string }>(
+      `/api/devices/${id}/kill-file`,
+      { method: 'POST', body: JSON.stringify({ validDays: 365 }) },
+    );
+    const url = URL.createObjectURL(new Blob([res.content], { type: 'application/json' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = res.fileName;
+    link.click();
+    URL.revokeObjectURL(url);
+    setKillFileNote(
+      `Saved ${res.fileName}. Copy it to the root of the USB drive. Valid until ${new Date(res.expiresAt).toLocaleDateString()}.`,
+    );
   }
 
   async function handlePower(id: string, action: 'restart' | 'shutdown') {
@@ -119,7 +142,7 @@ export function DevicesPage() {
                 </tr>
               ) : (
                 devices.map((d) => (
-                  <tr key={d.id} onClick={() => { setSelected(d); setUnlockCode(null); }} style={{ cursor: 'pointer' }}>
+                  <tr key={d.id} onClick={() => { setSelected(d); setUnlockCode(null); setKillFileNote(null); }} style={{ cursor: 'pointer' }}>
                     <td style={{ fontWeight: 600 }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                         <Monitor size={14} color="var(--text-secondary)" />
@@ -170,6 +193,9 @@ export function DevicesPage() {
               <button className="hs-btn" onClick={() => handleUnlockCode(selected.id)}>
                 <Key size={13} /> Unlock Code
               </button>
+              <button className="hs-btn hs-btn-danger" onClick={() => handleKillFile(selected.id)}>
+                <Usb size={13} /> USB Kill File
+              </button>
               <button className="hs-btn" onClick={() => handlePower(selected.id, 'restart')}>
                 <RotateCw size={13} /> Restart
               </button>
@@ -177,6 +203,12 @@ export function DevicesPage() {
                 <Power size={13} /> Shutdown
               </button>
             </div>
+
+            {killFileNote && (
+              <div style={{ padding: 10, background: 'var(--bg-canvas)', borderRadius: 6, border: '1px solid var(--border-strong)', fontSize: 12 }}>
+                {killFileNote}
+              </div>
+            )}
 
             {unlockCode && (
               <div style={{ padding: 10, background: 'var(--bg-canvas)', borderRadius: 6, border: '1px solid var(--border-strong)' }}>

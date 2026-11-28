@@ -9,3 +9,8 @@ serde_json.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 windows.workspace = true
+chrono.workspace = true
+iced = { version = "0.13", features = ["image", "tokio"] }
+pbkdf2 = "0.12"
+sha2 = "0.10"
+rand = "0.8"

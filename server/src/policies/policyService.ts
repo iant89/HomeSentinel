@@ -183,7 +183,42 @@ export class PolicyService {
     return { id, code, expiresAt };
   }
 
+  /** Per-device failed-redeem counter. Six-digit codes need a limit to resist guessing. */
+  private redeemFailures = new Map<string, { count: number; windowStart: number }>();
+  private static readonly REDEEM_MAX_FAILURES = 5;
+  private static readonly REDEEM_WINDOW_MS = 15 * 60 * 1000;
+
+  isRedeemBlocked(deviceId: string): boolean {
+    const entry = this.redeemFailures.get(deviceId);
+    if (!entry) return false;
+    if (Date.now() - entry.windowStart > PolicyService.REDEEM_WINDOW_MS) {
+      this.redeemFailures.delete(deviceId);
+      return false;
+    }
+    return entry.count >= PolicyService.REDEEM_MAX_FAILURES;
+  }
+
+  private recordRedeemFailure(deviceId: string) {
+    const now = Date.now();
+    const entry = this.redeemFailures.get(deviceId);
+    if (!entry || now - entry.windowStart > PolicyService.REDEEM_WINDOW_MS) {
+      this.redeemFailures.set(deviceId, { count: 1, windowStart: now });
+    } else {
+      entry.count += 1;
+    }
+  }
+
   redeemUnlockCode(deviceId: string, code: string): boolean {
+    if (this.isRedeemBlocked(deviceId)) {
+      this.audit.record({
+        actor: 'device',
+        deviceId,
+        action: 'UNLOCK_CODE_REJECTED',
+        result: 'FAILURE',
+        metadata: { reason: 'Too many attempts' },
+      });
+      return false;
+    }
     const now = new Date().toISOString();
     const codeHash = hashSecret(code.trim());
     const row = this.db
@@ -194,6 +229,7 @@ export class PolicyService {
       .get(deviceId, codeHash) as { id: string; expiresAt: string } | undefined;
 
     if (!row || row.expiresAt < now) {
+      this.recordRedeemFailure(deviceId);
       this.audit.record({
         actor: 'device',
         deviceId,
@@ -204,6 +240,7 @@ export class PolicyService {
       return false;
     }
 
+    this.redeemFailures.delete(deviceId);
     this.db.prepare('UPDATE unlock_codes SET usedAt = ? WHERE id = ?').run(now, row.id);
     this.audit.record({
       actor: 'device',

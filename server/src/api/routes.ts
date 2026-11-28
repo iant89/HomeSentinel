@@ -18,6 +18,7 @@ import type { CommandService } from '../commands/commandService.js';
 import type { PolicyService } from '../policies/policyService.js';
 import type { ScreenService } from '../signaling/screenService.js';
 import type { WsManager } from '../websocket/wsManager.js';
+import { buildKillFile, publicKeyBase64 } from '../security/killFile.js';
 
 export interface AppServices {
   db: DatabaseSync;
@@ -28,6 +29,7 @@ export interface AppServices {
   policy: PolicyService;
   screen: ScreenService;
   ws: WsManager;
+  killKey: crypto.KeyObject;
 }
 
 export function registerRoutes(app: FastifyInstance, s: AppServices) {
@@ -299,9 +301,40 @@ export function registerRoutes(app: FastifyInstance, s: AppServices) {
     const body = z.object({ code: z.string().min(4) }).safeParse(request.body);
     if (!body.success) return reply.status(400).send({ error: 'Invalid code' });
 
+    if (s.policy.isRedeemBlocked(id)) {
+      return reply.status(429).send({ error: 'Too many attempts. Try again later.' });
+    }
     const ok = s.policy.redeemUnlockCode(id, body.data.code);
     if (!ok) return reply.status(403).send({ error: 'Invalid or expired unlock code' });
     return { ok: true };
+  });
+
+  // Kill file: a signed file the operator copies to a USB drive. The agent acts on it.
+  app.get('/api/kill-switch/public-key', { preHandler: s.auth.requirePermission('POLICY_MANAGE') }, async () => ({
+    algorithm: 'Ed25519',
+    publicKeyBase64: publicKeyBase64(s.killKey),
+  }));
+
+  app.post('/api/devices/:id/kill-file', { preHandler: s.auth.requirePermission('DEVICE_UNLOCK') }, async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const body = z
+      .object({ validDays: z.number().int().min(1).max(3650).default(365) })
+      .safeParse(request.body ?? {});
+    if (!body.success) return reply.status(400).send({ error: 'validDays must be 1-3650' });
+
+    const device = s.db.prepare('SELECT id FROM devices WHERE id = ? AND revoked = 0').get(id);
+    if (!device) return reply.status(404).send({ error: 'Device not found' });
+
+    const actor = request.authUser!.username;
+    const file = buildKillFile(s.killKey, { deviceId: id, issuedBy: actor, validDays: body.data.validDays });
+    s.audit.record({
+      actor,
+      deviceId: id,
+      action: 'KILL_FILE_CREATED',
+      result: 'SUCCESS',
+      metadata: { killFileId: file.payload.id, expiresAt: file.expiresAt },
+    });
+    return file;
   });
 
   // ============================================================================
