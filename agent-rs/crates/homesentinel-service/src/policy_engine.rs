@@ -21,6 +21,18 @@ impl PolicyEngine {
 
     pub fn get(&self) -> LockPolicy {
         let mut guard = self.current.lock().unwrap();
+        // The lock screen unlocks locally by writing UNLOCKED to the policy file.
+        // Adopt that so the service stops relaunching the lock screen.
+        if guard.lock_state == "LOCKED" {
+            if let Some(on_disk) = std::fs::read(paths::policy_file())
+                .ok()
+                .and_then(|b| serde_json::from_slice::<LockPolicy>(&b).ok())
+            {
+                if on_disk.lock_state == "UNLOCKED" {
+                    *guard = on_disk;
+                }
+            }
+        }
         if guard.lock_state == "LOCKED" {
             if let Some(ref exp) = guard.expires_at {
                 if let Ok(dt) = DateTime::parse_from_rfc3339(exp) {
