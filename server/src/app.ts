@@ -15,6 +15,7 @@ import { EnrollmentService } from './enrollment/enrollmentService.js';
 import { PolicyService } from './policies/policyService.js';
 import { ScreenService } from './signaling/screenService.js';
 import { registerRoutes } from './api/routes.js';
+import { loadOrCreateSigningKey } from './security/killFile.js';
 
 export async function buildApp(customConfig?: Partial<ServerConfig>) {
   const config = loadConfig({ ...process.env, ...customConfig } as Record<string, string | undefined>);
@@ -43,7 +44,9 @@ export async function buildApp(customConfig?: Partial<ServerConfig>) {
   const policy = new PolicyService(db, ws, commands, audit);
   const screen = new ScreenService(db, ws, audit, config.SCREEN_SESSION_TIMEOUT_SECONDS);
 
-  registerRoutes(app, { db, auth, audit, enrollment, commands, policy, screen, ws });
+  const killKey = loadOrCreateSigningKey(config.KILL_SWITCH_KEY_PATH);
+
+  registerRoutes(app, { db, auth, audit, enrollment, commands, policy, screen, ws, killKey });
 
   // Serve built web UI if present (for single-process production deployment)
   const staticCandidates = [
