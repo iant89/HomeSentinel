@@ -43,6 +43,39 @@ export async function buildApp(customConfig?: Partial<ServerConfig>) {
 
   registerRoutes(app, { db, auth, audit, enrollment, commands, policy, screen, ws });
 
+  // Serve built web UI if present (for single-process production deployment)
+  const staticCandidates = [
+    path.resolve(process.cwd(), 'dist'),
+    path.resolve(process.cwd(), '../dist'),
+    path.resolve(process.cwd(), '../web/dist'),
+  ];
+  const staticDir = staticCandidates.find((d) => fs.existsSync(path.join(d, 'index.html')));
+  if (staticDir) {
+    const mimeTypes: Record<string, string> = {
+      '.html': 'text/html; charset=utf-8',
+      '.js': 'application/javascript; charset=utf-8',
+      '.css': 'text/css; charset=utf-8',
+      '.svg': 'image/svg+xml',
+      '.png': 'image/png',
+      '.json': 'application/json',
+    };
+    app.setNotFoundHandler(async (request, reply) => {
+      if (request.url.startsWith('/api/') || request.url.startsWith('/ws/')) {
+        return reply.status(404).send({ error: 'Not found' });
+      }
+      const reqPath = request.url.split('?')[0];
+      const filePath = path.join(staticDir, reqPath === '/' ? 'index.html' : reqPath);
+      const resolved = path.resolve(filePath);
+      if (resolved.startsWith(staticDir) && fs.existsSync(resolved) && fs.statSync(resolved).isFile()) {
+        const ext = path.extname(resolved);
+        reply.type(mimeTypes[ext] || 'application/octet-stream');
+        return reply.send(fs.createReadStream(resolved));
+      }
+      reply.type('text/html; charset=utf-8');
+      return reply.send(fs.createReadStream(path.join(staticDir, 'index.html')));
+    });
+  }
+
   app.addHook('onClose', async () => {
     db.close();
   });
