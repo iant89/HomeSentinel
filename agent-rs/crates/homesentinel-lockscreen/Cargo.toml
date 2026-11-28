@@ -6,6 +6,7 @@ edition.workspace = true
 [dependencies]
 homesentinel-common = { path = "../homesentinel-common" }
 serde_json.workspace = true
+chrono.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 windows.workspace = true
