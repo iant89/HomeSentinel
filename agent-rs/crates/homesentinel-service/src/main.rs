@@ -1,5 +1,6 @@
 mod policy_engine;
 mod supervisor;
+mod updater;
 
 use anyhow::Result;
 use chrono::Utc;
@@ -86,6 +87,23 @@ async fn run_agent() -> Result<()> {
         loop {
             supervisor.reconcile_lock_screen(pe_clone.is_locked());
             tokio::time::sleep(Duration::from_secs(2)).await;
+        }
+    });
+
+    // Periodic auto-updater loop (every 15 minutes)
+    tokio::spawn(async move {
+        loop {
+            tokio::time::sleep(Duration::from_secs(900)).await;
+            if let Ok(creds) = load_credentials() {
+                match updater::check_and_apply_update(&creds.server_url).await {
+                    Ok(true) => {
+                        info!("Update applied; exiting so Windows SCM restarts the service.");
+                        std::process::exit(0);
+                    }
+                    Ok(false) => {}
+                    Err(e) => warn!("Auto-update check failed: {e}"),
+                }
+            }
         }
     });
 

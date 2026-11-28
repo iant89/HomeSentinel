@@ -1,10 +1,6 @@
 use anyhow::{bail, Result};
-use homesentinel_common::{
-    crypto::protect_data,
-    paths,
-    protocol::DeviceCredentials,
-};
-use serde_json::json;
+use homesentinel_common::{crypto::protect_data, paths, protocol::DeviceCredentials};
+use serde_json::{json, Value};
 use std::io::{self, Write};
 use std::path::PathBuf;
 use std::process::Command;
@@ -60,24 +56,25 @@ async fn main() -> Result<()> {
         enrollment_code = prompt("Enter 6-character Enrollment Code", None)?;
     }
 
+    let base_url = server_url.trim_end_matches('/').to_string();
     let enrollment_code = enrollment_code.trim().to_uppercase();
     if enrollment_code.len() < 4 {
         bail!("Invalid enrollment code. Installation aborted.");
     }
 
     let hostname = std::env::var("COMPUTERNAME").unwrap_or_else(|_| "WINDOWS-PC".to_string());
-    println!("\n[1/4] Validating enrollment code with {server_url}...");
+    println!("\n[1/4] Validating enrollment code with {base_url}...");
 
     let client = reqwest::Client::new();
     let res = client
-        .post(format!("{}/api/enrollment", server_url.trim_end_matches('/')))
+        .post(format!("{base_url}/api/enrollment"))
         .json(&json!({
             "code": enrollment_code,
             "name": hostname,
             "hostname": hostname,
             "operatingSystem": "Windows",
             "operatingSystemVersion": "11",
-            "agentVersion": "1.0.0"
+            "agentVersion": env!("CARGO_PKG_VERSION")
         }))
         .send()
         .await?;
@@ -89,11 +86,11 @@ async fn main() -> Result<()> {
         );
     }
 
-    let body: serde_json::Value = res.json().await?;
+    let body: Value = res.json().await?;
     let creds = DeviceCredentials {
         device_id: body["deviceId"].as_str().unwrap_or_default().to_string(),
         credential: body["credential"].as_str().unwrap_or_default().to_string(),
-        server_url: server_url.clone(),
+        server_url: base_url.clone(),
     };
     println!("      Enrolled! Device ID: {}", creds.device_id);
 
@@ -102,24 +99,38 @@ async fn main() -> Result<()> {
     let protected = protect_data(&serde_json::to_vec(&creds)?)?;
     std::fs::write(paths::credentials_file(), protected)?;
 
-    println!("[3/4] Installing agent binaries to C:\\Program Files\\HomeSentinel\\...");
+    println!("[3/4] Downloading agent binaries from {base_url}...");
     let install_dir = PathBuf::from(r"C:\Program Files\HomeSentinel");
     std::fs::create_dir_all(&install_dir)?;
 
-    let src_dir = std::env::current_exe()?
-        .parent()
-        .map(|p| p.to_path_buf())
-        .unwrap_or_else(|| PathBuf::from("."));
+    let manifest: Value = client
+        .get(format!("{base_url}/api/agent/manifest"))
+        .send()
+        .await?
+        .error_for_status()?
+        .json()
+        .await?;
 
-    for bin in [
-        "homesentinel-service.exe",
-        "homesentinel-session.exe",
-        "homesentinel-lockscreen.exe",
-        "homesentinel-screen.exe",
-    ] {
-        let src = src_dir.join(bin);
-        if src.exists() {
-            std::fs::copy(&src, install_dir.join(bin))?;
+    if let Some(files) = manifest["files"].as_array() {
+        for file in files {
+            let name = file["name"].as_str().unwrap_or_default();
+            let url_path = file["url"].as_str().unwrap_or_default();
+            let available = file["available"].as_bool().unwrap_or(false);
+            if !available {
+                println!("      Skipping {name} (not yet compiled on server)");
+                continue;
+            }
+            print!("      Downloading {name}... ");
+            io::stdout().flush()?;
+            let bytes = client
+                .get(format!("{base_url}{url_path}"))
+                .send()
+                .await?
+                .error_for_status()?
+                .bytes()
+                .await?;
+            std::fs::write(install_dir.join(name), &bytes)?;
+            println!("OK ({} bytes)", bytes.len());
         }
     }
 
@@ -128,11 +139,27 @@ async fn main() -> Result<()> {
     let bin_path = format!("\"{}\"", service_exe.display());
 
     let _ = Command::new("sc.exe")
-        .args(["create", "HomeSentinelAgent", "binPath=", &bin_path, "start=", "auto", "DisplayName=", "HomeSentinel Agent Service"])
+        .args([
+            "create",
+            "HomeSentinelAgent",
+            "binPath=",
+            &bin_path,
+            "start=",
+            "auto",
+            "DisplayName=",
+            "HomeSentinel Agent Service",
+        ])
         .status();
 
     let _ = Command::new("sc.exe")
-        .args(["failure", "HomeSentinelAgent", "reset=", "86400", "actions=", "restart/5000/restart/10000/restart/30000"])
+        .args([
+            "failure",
+            "HomeSentinelAgent",
+            "reset=",
+            "86400",
+            "actions=",
+            "restart/5000/restart/10000/restart/30000",
+        ])
         .status();
 
     let _ = Command::new("sc.exe")
