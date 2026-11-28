@@ -1,3 +1,4 @@
+#[allow(unused_imports)]
 use anyhow::{bail, Result};
 
 #[cfg(windows)]
