@@ -6,6 +6,7 @@ members = [
     "crates/homesentinel-session",
     "crates/homesentinel-lockscreen",
     "crates/homesentinel-screen",
+    "crates/homesentinel-installer",
 ]
 
 [workspace.package]

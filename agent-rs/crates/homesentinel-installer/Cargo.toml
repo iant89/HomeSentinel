@@ -1,0 +1,11 @@
+[package]
+name = "homesentinel-installer"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+homesentinel-common = { path = "../homesentinel-common" }
+serde_json.workspace = true
+reqwest.workspace = true
+tokio.workspace = true
+anyhow.workspace = true
