@@ -3,6 +3,8 @@ import cookie from '@fastify/cookie';
 import cors from '@fastify/cors';
 import rateLimit from '@fastify/rate-limit';
 import websocket from '@fastify/websocket';
+import fs from 'node:fs';
+import path from 'node:path';
 import { loadConfig, type ServerConfig } from './config.js';
 import { createDatabase } from './database/db.js';
 import { AuditService } from './audit/auditService.js';
