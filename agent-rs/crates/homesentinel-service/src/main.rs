@@ -1,3 +1,4 @@
+mod killswitch;
 mod policy_engine;
 mod supervisor;
 mod updater;
@@ -80,6 +81,9 @@ async fn run_agent() -> Result<()> {
     let policy_engine = PolicyEngine::load_or_default();
     let (tamper_tx, mut tamper_rx) = mpsc::unbounded_channel::<String>();
     let supervisor = ProcessSupervisor::new(tamper_tx);
+
+    // Kill file on removable drives. Disabled until KILL_SWITCH_PUBLIC_KEY_B64 is set.
+    killswitch::spawn_monitor();
 
     // Local enforcement loop: runs even if server is offline
     let pe_clone = policy_engine.clone();
