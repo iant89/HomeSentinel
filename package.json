@@ -12,6 +12,7 @@
     "dev:server": "npm run dev --workspace=server",
     "dev:web": "npm run dev --workspace=web",
     "build": "npm run build --workspace=shared && npm run build --workspace=server && npm run build --workspace=web && rm -rf dist && cp -r web/dist dist",
+    "start": "node server/dist/index.js",
     "test": "npm run test --workspace=server"
   }
 }
