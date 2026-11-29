@@ -250,7 +250,7 @@ impl LockScreen {
             .size(20)
             .width(Fill)
             .style(|_theme, status| {
-                let focused = matches!(status, text_input::Status::Focused { .. });
+                let focused = matches!(status, text_input::Status::Focused);
 
                 text_input::Style {
                     background: Background::Color(Color::from_rgba(0.05, 0.12, 0.24, 0.58)),
@@ -432,21 +432,27 @@ fn main() -> iced::Result {
         return Ok(());
     }
 
-    application(LockScreen::new, update, view)
-        .title(WINDOW_TITLE)
+    // iced 0.13: the title is the first argument to `application`, and the
+    // initial state is supplied to `run_with`.
+    application(WINDOW_TITLE, update, view)
         .theme(theme)
         .subscription(subscription)
         .window(window::Settings {
             size: iced::Size::new(1920.0, 1080.0),
-            fullscreen: true,
-            maximized: true,
             decorations: false,
             resizable: false,
-            closeable: false,
-            minimizable: false,
             level: window::Level::AlwaysOnTop,
             exit_on_close_request: false,
             ..Default::default()
         })
-        .run()
+        .run_with(|| (LockScreen::new(), go_fullscreen()))
+}
+
+/// iced 0.13 has no fullscreen setting in `window::Settings`, so the window
+/// is switched to fullscreen once it exists.
+fn go_fullscreen() -> Task<Message> {
+    window::get_latest().and_then(|id| match id {
+        Some(id) => window::change_mode(id, window::Mode::Fullscreen),
+        None => Task::none(),
+    })
 }
